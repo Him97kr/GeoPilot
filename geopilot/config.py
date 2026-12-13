@@ -43,7 +43,7 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            model=_env("MODEL", "gemini-2.5-flash"),
+            model=_env("MODEL", "gemini-3.5-flash-lite"),
             fallback_model=_env("FALLBACK_MODEL", ""),
             max_output_tokens=int(_env("MAX_OUTPUT_TOKENS", "1200")),
             temperature=float(_env("TEMPERATURE", "0.3")),

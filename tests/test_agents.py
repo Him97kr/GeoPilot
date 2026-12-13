@@ -87,6 +87,16 @@ async def test_invalid_mode_raises():
         GeoPilot()._runner("nope")
 
 
+def _install_fake_litellm(monkeypatch, cls):
+    """Stand in for google.adk.models.lite_llm so tests pass without the optional litellm package."""
+    import sys
+    import types as pytypes
+
+    fake = pytypes.ModuleType("google.adk.models.lite_llm")
+    fake.LiteLlm = cls
+    monkeypatch.setitem(sys.modules, "google.adk.models.lite_llm", fake)
+
+
 async def test_fallback_returns_busy_message_without_fallback_model():
     resp = await fallback_on_model_error(None, None, RuntimeError("429"))
     assert resp.content.parts[0].text == BUSY_MESSAGE
@@ -105,9 +115,7 @@ async def test_fallback_uses_litellm_when_configured(monkeypatch):
         async def generate_content_async(self, req, stream=False):
             yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text="from fallback")]))
 
-    import google.adk.models.lite_llm as lite
-
-    monkeypatch.setattr(lite, "LiteLlm", StubLiteLlm)
+    _install_fake_litellm(monkeypatch, StubLiteLlm)
     resp = await fallback_on_model_error(None, None, RuntimeError("429"))
     assert resp.content.parts[0].text == "from fallback"
 
@@ -126,8 +134,6 @@ async def test_fallback_failure_degrades_to_busy_message(monkeypatch):
             raise RuntimeError("down")
             yield  # pragma: no cover
 
-    import google.adk.models.lite_llm as lite
-
-    monkeypatch.setattr(lite, "LiteLlm", Boom)
+    _install_fake_litellm(monkeypatch, Boom)
     resp = await fallback_on_model_error(None, None, RuntimeError("429"))
     assert resp.content.parts[0].text == BUSY_MESSAGE

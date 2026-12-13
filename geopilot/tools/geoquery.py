@@ -182,6 +182,10 @@ async def search_countries(query: str) -> dict:
 async def rank_countries(by: str = "population", limit: int = 10) -> dict:
     """Rank countries: by population, by cumulative COVID-19 cases, or list countries with recent WHO outbreak reports.
 
+    For "outbreaks" the list is APPROXIMATE: GeoQuery credits each WHO report to a single country taken from its
+    title, so countries named in multi-country reports are often missing, and some matches may be wrong. Say this
+    when you use it, never present it as a complete list, and for one country's official status use the WHO outbreak tool.
+
     Args:
         by: One of "population", "covid", "outbreaks".
         limit: Number of countries (1-25). Ignored for "outbreaks".

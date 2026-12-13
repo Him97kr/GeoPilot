@@ -23,6 +23,16 @@ def J(data, status=200):
     return httpx.Response(status, json=data)
 
 
+PUBMED_XML = """<?xml version="1.0"?>
+<PubmedArticleSet>
+  <PubmedArticle><MedlineCitation><PMID>111</PMID><Article><Abstract>
+    <AbstractText Label="BACKGROUND">Marburg <i>virus</i> spread.</AbstractText>
+    <AbstractText Label="RESULTS">Cases clustered in two districts.</AbstractText>
+  </Abstract></Article></MedlineCitation></PubmedArticle>
+  <PubmedArticle><MedlineCitation><PMID>222</PMID><Article></Article></MedlineCitation></PubmedArticle>
+</PubmedArticleSet>"""
+
+
 # ---------------- NCBI ----------------
 async def test_search_pubmed(mock_http):
     def handler(req):
@@ -30,6 +40,8 @@ async def test_search_pubmed(mock_http):
             assert req.url.params["db"] == "pubmed"
             assert "Ethiopia" in req.url.params["term"]
             return J({"esearchresult": {"count": "42", "idlist": ["111", "222"]}})
+        if req.url.path.endswith("efetch.fcgi"):
+            return httpx.Response(200, text=PUBMED_XML)
         return J(
             {
                 "result": {
@@ -46,6 +58,22 @@ async def test_search_pubmed(mock_http):
     assert res["papers"][0]["pmid"] == "111"
     assert res["papers"][0]["url"].endswith("/111/")
     assert res["papers"][1]["first_author"] == ""
+    # abstracts: joined sections with labels and inline tags flattened; missing abstract stays empty
+    assert res["papers"][0]["abstract"] == "BACKGROUND: Marburg virus spread. RESULTS: Cases clustered in two districts."
+    assert res["papers"][1]["abstract"] == ""
+
+
+async def test_pubmed_survives_abstract_fetch_failure(mock_http):
+    def handler(req):
+        if req.url.path.endswith("esearch.fcgi"):
+            return J({"esearchresult": {"count": "1", "idlist": ["111"]}})
+        if req.url.path.endswith("efetch.fcgi"):
+            return httpx.Response(200, text="<not-xml")  # malformed
+        return J({"result": {"uids": ["111"], "111": {"title": "T", "source": "J", "pubdate": "2026", "authors": []}}})
+
+    mock_http(handler)
+    res = await search_pubmed("cholera")
+    assert res["status"] == "ok" and res["papers"][0]["title"] == "T" and res["papers"][0]["abstract"] == ""
 
 
 async def test_search_pathogen_sequences_parses_source_fields(mock_http):

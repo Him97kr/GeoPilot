@@ -1,9 +1,10 @@
 """NCBI E-utilities tools (PubMed + Nucleotide). Free; 3 req/s without a key, 10 req/s with NCBI_API_KEY."""
 import datetime as dt
+import xml.etree.ElementTree as ET
 
 from ..cache import RateLimiter
 from ..config import get_settings
-from ..http import request_json
+from ..http import request_json, request_text
 from ._util import clean_term, ok, tool, trim
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -26,6 +27,34 @@ async def _eutils(endpoint: str, **params) -> dict:
         params["api_key"] = s.ncbi_api_key
     await _get_limiter().wait()
     return await request_json("GET", f"{EUTILS}/{endpoint}.fcgi", params=params)
+
+
+async def _efetch_abstracts(pmids: list[str], max_len: int = 450) -> dict[str, str]:
+    """PubMed abstracts (XML) as {pmid: short abstract}. Best effort: returns {} on any failure."""
+    s = get_settings()
+    params = {"db": "pubmed", "id": ",".join(pmids), "rettype": "abstract", "retmode": "xml", "tool": "geopilot"}
+    if s.ncbi_email:
+        params["email"] = s.ncbi_email
+    if s.ncbi_api_key:
+        params["api_key"] = s.ncbi_api_key
+    try:
+        await _get_limiter().wait()
+        root = ET.fromstring(await request_text("GET", f"{EUTILS}/efetch.fcgi", params=params))
+    except Exception:  # noqa: BLE001 - abstracts are a bonus; never fail the whole search
+        return {}
+    out: dict[str, str] = {}
+    for art in root.iter("PubmedArticle"):
+        pmid = (art.findtext("MedlineCitation/PMID") or "").strip()
+        parts = []
+        for node in art.findall("MedlineCitation/Article/Abstract/AbstractText"):
+            text = "".join(node.itertext()).strip()
+            label = node.get("Label")
+            if text:
+                parts.append(f"{label}: {text}" if label else text)
+        abstract = " ".join(parts)
+        if pmid and abstract:
+            out[pmid] = abstract if len(abstract) <= max_len else abstract[: max_len - 1] + "…"
+    return out
 
 
 def _seq_term(organism: str, country: str) -> str:
@@ -54,7 +83,8 @@ async def search_pubmed(disease: str, country: str = "", years: int = 3, max_res
         max_results: Number of papers to return (1-10), newest first.
 
     Returns:
-        A dict with total_matches and a list of papers (pmid, title, journal, pubdate, url).
+        A dict with total_matches and a list of papers (pmid, title, journal, pubdate, abstract snippet, url).
+        An empty abstract means only the title is known: do not describe that paper's findings.
     """
     years = max(1, min(int(years), 20))
     max_results = max(1, min(int(max_results), 10))
@@ -67,6 +97,7 @@ async def search_pubmed(disease: str, country: str = "", years: int = 3, max_res
     papers = []
     if ids:
         summ = (await _eutils("esummary", db="pubmed", id=",".join(ids))).get("result", {})
+        abstracts = await _efetch_abstracts(ids)
         for uid in summ.get("uids", ids):
             rec = summ.get(uid, {})
             papers.append(
@@ -76,6 +107,7 @@ async def search_pubmed(disease: str, country: str = "", years: int = 3, max_res
                     "journal": rec.get("source", ""),
                     "pubdate": rec.get("pubdate", ""),
                     "first_author": (rec.get("authors") or [{}])[0].get("name", ""),
+                    "abstract": abstracts.get(uid, ""),  # empty = not available; only the title is known
                     "url": f"https://pubmed.ncbi.nlm.nih.gov/{uid}/",
                 }
             )
@@ -83,7 +115,7 @@ async def search_pubmed(disease: str, country: str = "", years: int = 3, max_res
         source="NCBI PubMed",
         query=term,
         total_matches=int(res.get("count", 0)),
-        papers=trim(papers, max_list=max_results, max_str=220),
+        papers=trim(papers, max_list=max_results, max_str=460),
     )
 
 

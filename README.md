@@ -13,15 +13,16 @@ A router agent (`mode=auto`) picks the specialist. Clients that already know the
 ## Quick start
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
+python -m venv .venv 
+.venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
 cp .env.example .env        # add GOOGLE_API_KEY (free: aistudio.google.com/apikey) and GEOQUERY_URL
 pytest                      # 58 tests, no network or API key needed
 uvicorn geopilot.server:app --port 8080
 adk web                     # optional: ADK dev UI (run from the folder that CONTAINS geopilot/)
 ```
 
-## GeoQuery tools (written against your resolver code)
+## GeoQuery tools
 
 | Tool | GraphQL used |
 |---|---|
@@ -37,12 +38,6 @@ Things the agent is told about GeoQuery's data: COVID-19 figures are cumulative 
 
 Render's free tier cold-starts in 30-50 s, so GeoQuery calls use a 45 s timeout.
 
-## Before going live
-
-**Verify the live APIs from your machine:** `python scripts/check_apis.py`. The environment this was generated in could not reach GeoQuery, NCBI, DDBJ or WHO, so every tool is tested against mocked responses only. Check in particular:
-   - **Country filter on GenBank.** NCBI renamed the `/country` qualifier to `/geo_loc_name` in 2024. The default `NCBI_GEO_FIELD=All Fields` matches the country anywhere in the record (noisier but safe). Compare the two totals printed by the script; if a dedicated field such as `Country` works, set it in `.env`.
-   - **WHO DON:** the request copies the one your Go fetcher already uses (`sf_culture=en`, `$top=100`, `$orderby=PublicationDateAndTime desc`). Country/disease filters match whole words, so "Niger" does not match "Nigeria".
-   - **DDBJ** `keywords` / `perPage` parameters.
 
 ## API
 
@@ -68,13 +63,10 @@ const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
 // parse "event: x\ndata: {...}\n\n" blocks; append delta.text to the UI
 ```
 
-Chrome extension: add `chrome-extension://<your-extension-id>` to `CORS_ORIGINS` and the server URL to `host_permissions` in `manifest.json`.
-GeoQuery Dashboard (GitHub Pages): add `https://him97kr.github.io` (origin only, no path) to `CORS_ORIGINS`, and put the agent URL in a new `VITE_GEOPILOT_URL` variable. Never put the Gemini key in a `VITE_*` variable; it would be visible in the bundle.
-
 ## Free-tier design
 
-- **Model:** `GEOPILOT_MODEL` (default `gemini-2.5-flash`). Check AI Studio for which models currently have a free tier and their limits.
-- **Fallback:** set `GEOPILOT_FALLBACK_MODEL` to a LiteLLM string (Groq or OpenRouter free models). When the primary fails (e.g. a 429), the same request is retried on the fallback. If both fail the user gets a friendly "try again" message, never a 500. The web-search agent is Gemini-only and has no fallback.
+- **Model:** `GEOPILOT_MODEL` (default `gemini-3.5-flash-lite`). Check AI Studio for which models currently have a free tier and their limits.
+- **Fallback:** run `python -m pip install -r requirements-fallback.txt`, then set `GEOPILOT_FALLBACK_MODEL` to a LiteLLM string (Groq or OpenRouter free models). When the primary fails (e.g. a 429), the same request is retried on the fallback. If both fail the user gets a neutral "can't reach my language model" message, never a 500; the real error is in the server log. The web-search agent is Gemini-only and has no fallback.
 - **Quota savings:** direct `mode` routing, TTL caching of every tool (WHO 30 min, NCBI/DDBJ 1 h, GeoQuery 6 h), compact tool outputs (counts, top-N, truncated text), `max_output_tokens` cap, per-IP rate limit (`RATE_LIMIT_PER_MIN`).
 - **NCBI:** requests are spaced to stay under 3/s (9/s with `NCBI_API_KEY`).
 - **Render free tier** sleeps when idle. Ping `/health` when the dashboard loads, and show a loading state.

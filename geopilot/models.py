@@ -17,7 +17,7 @@ from .config import get_settings
 log = logging.getLogger("geopilot.models")
 
 BUSY_MESSAGE = (
-    "I'm temporarily at my free-tier usage limit. Please try again in a minute or two."
+    "I can't reach my language model right now. Please try again in a minute or two."
 )
 
 

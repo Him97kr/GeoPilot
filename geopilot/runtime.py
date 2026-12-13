@@ -78,11 +78,16 @@ class GeoPilot:
         run_config = RunConfig(streaming_mode=StreamingMode.SSE)
         streamed = ""
         final_text = ""
+        seen_calls: set[str] = set()  # SSE streaming can report the same function call in several events
         try:
             async for event in runner.run_async(
                 user_id=user_id, session_id=session_id, new_message=content, run_config=run_config
             ):
                 for call in event.get_function_calls() or []:
+                    call_key = call.id or f"{call.name}:{json.dumps(call.args or {}, sort_keys=True, default=str)}"
+                    if call_key in seen_calls:
+                        continue
+                    seen_calls.add(call_key)
                     if call.name in TOOL_LABELS:
                         yield {"type": "status", "tool": call.name, "label": TOOL_LABELS[call.name]}
                     elif call.name == "transfer_to_agent":

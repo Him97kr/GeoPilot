@@ -24,7 +24,7 @@ def set_client(client: httpx.AsyncClient | None) -> None:
     _client = client
 
 
-async def request_json(
+async def _send(
     method: str,
     url: str,
     *,
@@ -33,7 +33,7 @@ async def request_json(
     headers: dict[str, str] | None = None,
     retries: int = 2,
     timeout: float | None = None,
-) -> Any:
+) -> httpx.Response:
     """`timeout` overrides the client default per call (e.g. Render free-tier cold starts take 30-50 s)."""
     client = get_client()
     extra = {"timeout": timeout} if timeout is not None else {}
@@ -44,9 +44,17 @@ async def request_json(
                 await asyncio.sleep(0.6 * 2**attempt)
                 continue
             resp.raise_for_status()
-            return resp.json()
+            return resp
         except httpx.TransportError:
             if attempt >= retries:
                 raise
             await asyncio.sleep(0.6 * 2**attempt)
     raise RuntimeError("unreachable")
+
+
+async def request_json(method: str, url: str, **kwargs: Any) -> Any:
+    return (await _send(method, url, **kwargs)).json()
+
+
+async def request_text(method: str, url: str, **kwargs: Any) -> str:
+    return (await _send(method, url, **kwargs)).text
