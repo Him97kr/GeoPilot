@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: geopilot
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GOOGLE_API_KEY
+        sync: false          # set in the Render dashboard, never commit it
+      - key: GOOGLE_GENAI_USE_VERTEXAI
+        value: "FALSE"
+      - key: GEOPILOT_MODEL
+        value: gemini-2.5-flash
+      - key: GEOQUERY_URL
+        value: https://geoquery.onrender.com/graphql
+      - key: CORS_ORIGINS
+        value: https://him97kr.github.io   # add chrome-extension://<id> once you have it
+      - key: NCBI_EMAIL
+        sync: false
+      - key: NCBI_API_KEY
+        sync: false
+      - key: GEOPILOT_FALLBACK_MODEL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

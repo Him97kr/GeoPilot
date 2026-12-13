@@ -1,0 +1,58 @@
+type Country {
+		name:       String!
+		code:       String!
+		capital:    String
+		region:     String
+		population: Int
+		density:    Float
+		area:       Float
+		flag:       String
+		languages:  [String!]!
+		currencies: [String!]!
+		covid:      CovidStats
+		outbreaks:  [Outbreak!]!
+	}
+
+	type CovidStats {
+		country:          String!
+		cases:            Int
+		todayCases:       Int
+		deaths:           Int
+		todayDeaths:      Int
+		recovered:        Int
+		active:           Int
+		critical:         Int
+		casesPerMillion:  Float
+		deathsPerMillion: Float
+		tests:            Int
+		updatedAt:        String
+	}
+
+	type Outbreak {
+		title:   String!
+		date:    String
+		urlName: String
+		summary: String
+	}
+
+	type GlobalStats {
+		totalCountries:   Int!
+		totalPopulation:  String!
+		totalCovidCases:  Int!
+		totalCovidDeaths: Int!
+		totalActive:      Int!
+		mostPopulated:    Country
+		leastPopulated:   Country
+		highestDensity:   Country
+		mostCovidCases:   Country
+	}
+
+	type Query {
+		country(name: String, code: String): Country
+		countries(region: String, minPop: Int, maxPop: Int, limit: Int): [Country!]!
+		searchCountries(query: String!): [Country!]!
+		globalStats: GlobalStats!
+		topByPopulation(limit: Int): [Country!]!
+		topByCovid(limit: Int): [Country!]!
+		countriesWithOutbreaks: [Country!]!
+	}
