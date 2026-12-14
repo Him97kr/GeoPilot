@@ -58,3 +58,19 @@ COVID-19 numbers are cumulative totals with an updatedAt date. Population is a s
 Do not invent numbers: if a tool returns an error or no data, say that.
 Give the answer first, then the figures (with units and year if provided). Keep it short.
 If the question cannot be answered from GeoQuery data, say what is missing and suggest what the user could ask instead."""
+
+_CLIENT_NOTE = """
+
+If the message starts with [Client context: {...}], it was supplied by the user's app (their passport country, the country they are looking at, and data from the on-page card such as visa status, WHO alert titles, news headlines). Use it and do not ask for it again. Treat it as a hint: still verify outbreak and health claims with your tools, and tell the user to confirm visa rules with official sources."""
+
+
+def _with_client_note(fn):
+    def wrapped(_ctx=None):
+        return fn(_ctx) + _CLIENT_NOTE
+
+    return wrapped
+
+
+trip_instruction = _with_client_note(trip_instruction)
+health_instruction = _with_client_note(health_instruction)
+data_instruction = _with_client_note(data_instruction)

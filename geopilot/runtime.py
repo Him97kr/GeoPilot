@@ -36,7 +36,7 @@ def build_user_text(message: str, context: dict[str, Any] | None) -> str:
     """Prefix the page/extension context (selected country, current URL, ...) so the agent can use it."""
     if not context:
         return message
-    ctx = json.dumps(context, ensure_ascii=False)[:800]
+    ctx = json.dumps(context, ensure_ascii=False)[:2000]
     return f"[Client context: {ctx}]\n{message}"
 
 
